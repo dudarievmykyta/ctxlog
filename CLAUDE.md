@@ -16,6 +16,7 @@ go build -o ctxlog .
 ./ctxlog append -shard="test" -msg="hello world" -agent="claude"
 ./ctxlog read -shard="test" -lines=5
 ./ctxlog search -shard="test" -term="hello"
+./ctxlog list
 ./ctxlog update -shard="test" -line=1 -msg="updated message"
 ./ctxlog delete -shard="test" -line=1
 ./ctxlog clear -shard="test"
@@ -26,10 +27,11 @@ go build -o ctxlog .
 
 ## Architecture
 
-CLI binary (`main.go`) wraps the `memory` package. All data lives in `.ctxlog/` within the current working directory as per-shard JSONL files.
+CLI binary (`main.go`) wraps the `memory` package. All data lives in `.ctxlog/` as per-shard JSONL files, at the root of the git repository (shared by its worktrees) or in the current working directory outside of one.
 
 - `main.go` — CLI entry point. Parses subcommands and flags, dispatches to `memory.Store`.
-- `memory/memory.go` — Core `Store` type. Manages `.ctxlog/` directory with per-shard JSONL files. Uses BSD `flock` for cross-process file locking (exclusive for writes, shared for reads). CRUD: `Append`, `ReadAll`, `ReadRecent`, `Search`, `Update`, `Delete`, `Clear`. `read`/`search` output real file line numbers, usable directly by `update`/`delete`.
+- `root.go` — `journalBase` picks the directory that holds `.ctxlog/`. Parses `.git` files directly, no git binary needed.
+- `memory/memory.go` — Core `Store` type. Manages `.ctxlog/` directory with per-shard JSONL files. Uses BSD `flock` for cross-process file locking (exclusive for writes, shared for reads). CRUD: `Append`, `ReadAll`, `ReadRecent`, `Search`, `List`, `Update`, `Delete`, `Clear`. `read`/`search` output real file line numbers, usable directly by `update`/`delete`.
 - `skills/<agent>/SKILL.md` — Per-agent skill prompts, embedded into the binary via `go:embed`.
 - `ctxlog install -type=<agent>` — Installs the skill for the given agent. Checks the agent's config dir exists first (e.g. `~/.claude`).
 

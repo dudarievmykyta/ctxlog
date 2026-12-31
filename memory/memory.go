@@ -5,11 +5,14 @@ package memory
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -179,6 +182,53 @@ func (s *Store) Search(shard, term string) ([]Match, error) {
 		}
 	}
 	return matches, nil
+}
+
+// ShardInfo summarizes a shard.
+type ShardInfo struct {
+	Shard   string `json:"shard"`
+	Entries int    `json:"entries"`
+	LastTs  int64  `json:"last_ts"`
+}
+
+// List returns all shards, nested ones included, most recently updated first.
+// Returns an empty slice if the storage directory does not exist.
+func (s *Store) List() ([]ShardInfo, error) {
+	var shards []ShardInfo
+	err := filepath.WalkDir(s.basePath, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path == s.basePath && os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if d.IsDir() || filepath.Ext(path) != ".jsonl" {
+			return nil
+		}
+		rel, err := filepath.Rel(s.basePath, path)
+		if err != nil {
+			return err
+		}
+		info := ShardInfo{Shard: strings.TrimSuffix(rel, ".jsonl")}
+		matches, err := s.readMatches(info.Shard)
+		if err != nil {
+			return fmt.Errorf("shard %q: %w", info.Shard, err)
+		}
+		info.Entries = len(matches)
+		// Update refreshes ts in place, so the newest entry may not be the last.
+		for _, m := range matches {
+			info.LastTs = max(info.LastTs, m.Entry.Ts)
+		}
+		shards = append(shards, info)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list shards: %w", err)
+	}
+	slices.SortFunc(shards, func(a, b ShardInfo) int {
+		return cmp.Or(cmp.Compare(b.LastTs, a.LastTs), cmp.Compare(a.Shard, b.Shard))
+	})
+	return shards, nil
 }
 
 // Delete removes the entry at the given 1-based line index from the shard.

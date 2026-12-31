@@ -3,6 +3,7 @@ package memory
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -270,5 +271,29 @@ func TestAppendAfterUnterminatedLine(t *testing.T) {
 	}
 	if len(entries) != 2 || entries[0].Msg != "one" || entries[1].Msg != "two" {
 		t.Fatalf("got %+v, want entries one and two", entries)
+	}
+}
+
+func TestList(t *testing.T) {
+	s := NewStore(t.TempDir())
+	if got, err := s.List(); err != nil || len(got) != 0 {
+		t.Fatalf("missing dir: got %v, %v, want empty", got, err)
+	}
+
+	s.Append("old", Entry{Ts: 100, Msg: "a"})
+	s.Append("tasks/auth", Entry{Ts: 300, Msg: "newest entry is not the last"})
+	s.Append("tasks/auth", Entry{Ts: 50, Msg: "b"})
+	s.Append("mid", Entry{Ts: 200, Msg: "c"})
+	if err := os.WriteFile(filepath.Join(s.basePath, "notes.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ShardInfo{{"tasks/auth", 2, 300}, {"mid", 1, 200}, {"old", 1, 100}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

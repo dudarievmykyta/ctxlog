@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `list` command: shows every shard with its entry count and last update time, most recently updated first ([#20])
+
+### Changed
+
+- Inside a git repository, all commands use one `.ctxlog/` at the root of the main worktree, so subdirectories and linked worktrees share a journal. An existing `.ctxlog/` between the current directory and the checkout root is still used. Outside git nothing changes ([#20])
+- The Claude skill starts a session with `list` and gives parallel agents distinct `-agent` ids; re-run `ctxlog install -type=claude` to update it ([#20])
+
 ## [0.4.3] - 2026-11-04
 
 ### Fixed
@@ -139,3 +148,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#15]: https://github.com/dudarievmykyta/ctxlog/pull/15
 [#17]: https://github.com/dudarievmykyta/ctxlog/pull/17
 [#18]: https://github.com/dudarievmykyta/ctxlog/pull/18
+[#20]: https://github.com/dudarievmykyta/ctxlog/pull/20

@@ -7,6 +7,8 @@ Lightweight CLI coordination journal for AI agent sessions. Per-shard JSONL file
 ## Features
 
 - One JSONL journal per task ("shard"), stored in `.ctxlog/` next to your code
+- One journal per repository: subdirectories and git worktrees share it
+- `list` shows which shards exist, so a new session can find where to pick up
 - Safe parallel appends: BSD `flock` + `O_APPEND`, so fan-out subagents can share one journal
 - `read` and `search` print real file line numbers, accepted directly by `update`/`delete`
 - `-global` flag switches to `~/.ctxlog/` for notes that span projects
@@ -60,6 +62,8 @@ Status is printed to stderr:
 ok: appended to .ctxlog/auth.jsonl
 ```
 
+If the journal is not in the current directory, its full path is shown (see [Journal location](#journal-location)).
+
 ### Read recent entries
 
 ```bash
@@ -81,6 +85,19 @@ ctxlog search -shard="auth" -term="jwt"
 ```
 
 Case-insensitive substring match over `msg`. Same output format as `read`, with real line numbers.
+
+### List shards
+
+```bash
+ctxlog list
+```
+
+One JSON object per shard, most recently updated first:
+
+```
+{"shard":"tasks/task_123","entries":12,"last_ts":1773685005}
+{"shard":"auth","entries":41,"last_ts":1773601200}
+```
 
 ### Update an entry
 
@@ -133,6 +150,7 @@ ctxlog version
 | `read` | `-lines` | no | `10` | Number of recent entries to return |
 | `search` | `-shard` | yes | — | Shard name |
 | `search` | `-term` | yes | — | Substring to match (case-insensitive) |
+| `list` | — | — | — | Lists all shards |
 | `update` | `-shard` | yes | — | Shard name |
 | `update` | `-line` | yes | — | 1-based line number to update |
 | `update` | `-msg` | yes | — | New message text |
@@ -141,12 +159,22 @@ ctxlog version
 | `clear` | `-shard` | yes | — | Shard name to remove |
 | `install` | `-type` | yes | — | Agent type (`claude`) |
 
-All data commands (`append`, `read`, `search`, `update`, `delete`, `clear`) accept `-global` to use `~/.ctxlog/` instead of `<cwd>/.ctxlog/`.
+All data commands (`append`, `read`, `search`, `list`, `update`, `delete`, `clear`) accept `-global` to use `~/.ctxlog/` instead of the project's `.ctxlog/`.
+
+## Journal location
+
+Without `-global`, ctxlog picks the first match:
+
+1. The nearest existing `.ctxlog/`, from the current directory up to the root of the current git checkout.
+2. `.ctxlog/` at the root of the repository's main worktree, so agents in linked worktrees share one journal.
+3. `<cwd>/.ctxlog/` outside a git repository, or if the repository root is your home directory.
+
+A bare repository has no main worktree, so each of its worktrees keeps its own journal.
 
 ## File structure on disk
 
 ```
-<cwd>/
+<project>/
 └── .ctxlog/
     ├── auth.jsonl
     └── tasks/
@@ -166,7 +194,7 @@ Safe for concurrent use across multiple processes:
 - BSD `flock` on each shard file — exclusive for writes, shared for reads
 - `O_APPEND` mode for kernel-level write atomicity
 
-`update` and `delete` address entries by line number, which shifts when another process deletes a line. Treat them as single-writer maintenance operations; in fan-out (multiple concurrent writers) stick to `append`, `read`, and `search`.
+`update` and `delete` address entries by line number, which shifts when another process deletes a line. `clear` removes the file without taking the lock, so an append running at the same moment can be lost. Treat all three as single-writer maintenance operations; in fan-out (multiple concurrent writers) stick to `append`, `read`, `search`, and `list`.
 
 ## FAQ
 
@@ -174,7 +202,8 @@ Safe for concurrent use across multiple processes:
 
 For a single agent in a single session, a notes file works fine. ctxlog earns its place when sessions multiply:
 
-- **Concurrent writes are safe.** Parallel agents appending to the same notes file interleave and corrupt each other's lines. ctxlog appends are atomic (`flock` + `O_APPEND`), so a fan-out of subagents can share one journal.
+- **Concurrent writes are safe.** Agents often edit a notes file by reading it and writing the whole file back, so two agents doing that at once can silently drop each other's notes. A short `echo >>` avoids this, but only if every agent sticks to it. `ctxlog append` only ever adds an entry, under a lock, so a fan-out of subagents can share one journal.
+- **Every agent finds the same journal.** Subdirectories and git worktrees resolve to one `.ctxlog/`, while a notes file in the checkout gets a separate copy in each worktree.
 - **Entries are addressable.** `read` and `search` print real line numbers that `update`/`delete` accept, so stale entries get cleaned up instead of accumulating.
 - **One contract for every agent.** A skill can rely on the same commands and entry format in every project, instead of guessing the layout of someone else's notes file.
 
@@ -191,8 +220,9 @@ Not yet — locking uses BSD `flock`, which is macOS/Linux only.
 ```
 ├── go.mod
 ├── main.go               # CLI entry point: subcommands, flags, help, install
+├── root.go               # Journal location: git repository root, worktrees
 ├── memory/
-│   └── memory.go         # Store: Append, ReadAll, ReadRecent, Search, Update, Delete, Clear
+│   └── memory.go         # Store: Append, ReadAll, ReadRecent, Search, List, Update, Delete, Clear
 ├── skills/
 │   └── claude/SKILL.md   # Embedded skill prompt for Claude Code
 ├── CHANGELOG.md          # Curated, per-release; release notes are also auto-generated by goreleaser
