@@ -184,14 +184,12 @@ func (s *Store) Search(shard, term string) ([]Match, error) {
 	return matches, nil
 }
 
-// ShardInfo is a shard name with the time its file was last modified.
 type ShardInfo struct {
 	Shard   string `json:"shard"`
 	Updated int64  `json:"updated"`
 }
 
-// List returns all shards, nested ones included, most recently updated first.
-// Returns an empty slice if the storage directory does not exist.
+// List returns all shards, most recently updated first.
 func (s *Store) List() ([]ShardInfo, error) {
 	var shards []ShardInfo
 	// Unlike filepath.WalkDir, DirFS follows a symlinked .ctxlog.

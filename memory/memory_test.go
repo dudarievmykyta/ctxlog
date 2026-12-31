@@ -281,7 +281,6 @@ func TestList(t *testing.T) {
 		t.Fatalf("missing dir: got %v, %v, want empty", got, err)
 	}
 
-	// A symlinked .ctxlog must be listed too.
 	if err := os.Symlink(t.TempDir(), s.basePath); err != nil {
 		t.Fatal(err)
 	}

@@ -327,7 +327,7 @@ func shardLabel(dir, shard string) string {
 	return dir + "/" + shard + ".jsonl"
 }
 
-// getStore returns the store to use and its directory as shown to the user.
+// getStore also returns the store directory as shown in messages.
 func getStore(global bool) (*memory.Store, string) {
 	// No Init here: Append creates the directory on first write, so read-only
 	// commands do not leave an empty .ctxlog/ behind.

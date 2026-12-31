@@ -22,8 +22,7 @@ func git(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
-	// Git hooks export GIT_DIR and the like, which would point these commands
-	// at the developer's own repository.
+	// Git hooks set GIT_DIR, which would point these commands at the real repo.
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "GIT_") })
 	cmd.Env = append(env,
 		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
@@ -35,7 +34,7 @@ func git(t *testing.T, dir string, args ...string) {
 }
 
 func TestJournalBase(t *testing.T) {
-	// t.TempDir is behind a symlink on macOS, journalBase returns real paths.
+	// t.TempDir is behind a symlink on macOS.
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

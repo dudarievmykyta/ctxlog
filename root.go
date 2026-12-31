@@ -7,13 +7,6 @@ import (
 )
 
 // journalBase returns the directory whose .ctxlog/ is used when running in cwd.
-//
-// Inside a git repository this is the nearest directory, from cwd up to the
-// root of the current checkout, that already has a .ctxlog/. If there is none,
-// it is the root of the main worktree, so linked worktrees share one journal.
-//
-// Outside a repository it is cwd itself. The same goes for a repository rooted
-// at home (dotfiles), where .ctxlog/ is the -global journal.
 func journalBase(cwd, home string) string {
 	// Parents of a symlinked cwd are not the parents of its target.
 	if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
@@ -25,7 +18,7 @@ func journalBase(cwd, home string) string {
 		return cwd
 	}
 	root := mainWorktree(checkout)
-	if sameDir(root, home) {
+	if sameDir(root, home) { // ~/.ctxlog is the -global journal
 		return cwd
 	}
 
@@ -39,8 +32,6 @@ func journalBase(cwd, home string) string {
 	}
 }
 
-// checkoutRoot returns the nearest directory from dir upwards that contains
-// .git, or "" if there is none.
 func checkoutRoot(dir string) string {
 	for {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
@@ -54,12 +45,9 @@ func checkoutRoot(dir string) string {
 	}
 }
 
-// mainWorktree returns the root of the main worktree of the repository that
-// checkout belongs to. It returns checkout itself when that is the main
-// worktree, a submodule, or a worktree of a bare repository.
+// mainWorktree returns checkout itself for a submodule or a bare repository.
 func mainWorktree(checkout string) string {
-	// In a linked worktree .git is a file: "gitdir: <main>/.git/worktrees/<name>".
-	// In a main worktree it is a directory and ReadFile fails.
+	// .git is a file only in linked worktrees and submodules.
 	data, err := os.ReadFile(filepath.Join(checkout, ".git"))
 	if err != nil {
 		return checkout
@@ -70,7 +58,7 @@ func mainWorktree(checkout string) string {
 	}
 	gitDir = resolveFrom(checkout, gitDir)
 
-	// Only linked worktrees have commondir; submodules do not.
+	// Submodules have no commondir.
 	data, err = os.ReadFile(filepath.Join(gitDir, "commondir"))
 	if err != nil {
 		return checkout
