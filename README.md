@@ -169,7 +169,7 @@ Without `-global`, ctxlog picks the first match:
 2. `.ctxlog/` at the root of the repository's main worktree, so agents in linked worktrees share one journal.
 3. `<cwd>/.ctxlog/` outside a git repository, or if the repository root is your home directory.
 
-A bare repository has no main worktree, so each of its worktrees keeps its own journal. The same happens if you commit `.ctxlog/`: every worktree checks out its own copy, and the nearest one wins. To share one journal, add `.ctxlog/` to `.gitignore`.
+A bare repository has no main worktree, so each of its worktrees keeps its own journal. A submodule has its own journal too. The same happens if you commit `.ctxlog/`: every worktree checks out its own copy, and the nearest one wins. To share one journal, add `.ctxlog/` to `.gitignore`.
 
 ## File structure on disk
 

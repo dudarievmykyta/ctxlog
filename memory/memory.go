@@ -200,6 +200,9 @@ func (s *Store) List() ([]ShardInfo, error) {
 			return err
 		}
 		fi, err := d.Info()
+		if os.IsNotExist(err) {
+			return nil // cleared while listing
+		}
 		if err != nil {
 			return err
 		}
