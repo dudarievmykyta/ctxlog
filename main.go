@@ -1,7 +1,8 @@
 // ctxlog — a lightweight CLI tool for persistent, sharded context logging.
 //
-// Stores append-only JSONL entries in .ctxlog/<shard>.jsonl within the
-// current working directory. Uses BSD flock for cross-process safety.
+// Stores JSONL entries in .ctxlog/<shard>.jsonl at the root of the git
+// repository, or in the current working directory outside of one. Uses BSD
+// flock for cross-process safety.
 package main
 
 import (
@@ -42,6 +43,7 @@ Commands:
   append    Append a new entry to a shard
   read      Read recent entries from a shard
   search    Search entries in a shard by substring
+  list      List shards, most recently updated first
   update    Update an existing entry by line number
   delete    Delete an entry by line number
   clear     Remove an entire shard file
@@ -49,13 +51,18 @@ Commands:
   version   Print the ctxlog version
 
 Global flags:
-  -global    Use ~/.ctxlog/ instead of <cwd>/.ctxlog/
+  -global    Use ~/.ctxlog/ instead of the project's .ctxlog/
+
+The project's .ctxlog/ is at the root of the git repository, shared by all its
+worktrees. An existing .ctxlog/ closer to the current directory wins. Outside
+git it is <cwd>/.ctxlog/.
 
 Flags by command:
 
   append  -shard=<name>  -msg=<text>  [-agent=<id>]  [-global]
   read    -shard=<name>  [-lines=10]  [-global]
   search  -shard=<name>  -term=<text>  [-global]
+  list    [-global]
   update  -shard=<name>  -line=<num>  -msg=<new_text>  [-global]
   delete  -shard=<name>  -line=<num>  [-global]
   clear   -shard=<name>  [-global]
@@ -64,6 +71,7 @@ Examples:
   ctxlog append -shard="auth-refactor" -msg="switched to JWT middleware" -agent="claude"
   ctxlog read   -shard="auth-refactor" -lines=5
   ctxlog search -shard="auth-refactor" -term="jwt"
+  ctxlog list
   ctxlog append -global -shard="notes" -msg="global note across projects"
   ctxlog read   -global -shard="notes"
   ctxlog update -shard="auth-refactor" -line=2 -msg="JWT middleware validated in staging"
@@ -91,6 +99,8 @@ func main() {
 		cmdRead(os.Args[2:])
 	case "search":
 		cmdSearch(os.Args[2:])
+	case "list":
+		cmdList(os.Args[2:])
 	case "update":
 		cmdUpdate(os.Args[2:])
 	case "delete":
@@ -107,7 +117,7 @@ func main() {
 func cmdAppend(args []string) {
 	shard, msg, _, agent, global := parseFlags("append", args, true, true, false, true)
 
-	store := getStore(global)
+	store, dir := getStore(global)
 	err := store.Append(shard, memory.Entry{
 		Agent: agent,
 		Msg:   msg,
@@ -116,7 +126,7 @@ func cmdAppend(args []string) {
 		fatalf("append: %v", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "ok: appended to %s\n", shardLabel(shard, global))
+	fmt.Fprintf(os.Stderr, "ok: appended to %s\n", shardLabel(dir, shard))
 }
 
 func cmdRead(args []string) {
@@ -134,7 +144,7 @@ func cmdRead(args []string) {
 		fatalf("read: -lines must be >= 1")
 	}
 
-	store := getStore(*global)
+	store, _ := getStore(*global)
 
 	matches, err := store.ReadRecent(*shard, *lines)
 	if err != nil {
@@ -159,7 +169,7 @@ func cmdSearch(args []string) {
 		fatalf("search: -term is required")
 	}
 
-	store := getStore(*global)
+	store, _ := getStore(*global)
 
 	matches, err := store.Search(*shard, *term)
 	if err != nil {
@@ -167,6 +177,25 @@ func cmdSearch(args []string) {
 	}
 
 	printMatches(matches)
+}
+
+func cmdList(args []string) {
+	fs := flag.NewFlagSet("list", flag.ExitOnError)
+	global := fs.Bool("global", false, "use ~/.ctxlog/")
+	fs.Parse(args)
+	rejectExtraArgs("list", fs)
+
+	store, _ := getStore(*global)
+
+	shards, err := store.List()
+	if err != nil {
+		fatalf("list: %v", err)
+	}
+
+	for _, info := range shards {
+		data, _ := json.Marshal(info)
+		fmt.Printf("%s\n", data)
+	}
 }
 
 func printMatches(matches []memory.Match) {
@@ -179,34 +208,34 @@ func printMatches(matches []memory.Match) {
 func cmdUpdate(args []string) {
 	shard, msg, line, _, global := parseFlags("update", args, true, true, true, false)
 
-	store := getStore(global)
+	store, dir := getStore(global)
 	if err := store.Update(shard, line, msg); err != nil {
 		fatalf("update: %v", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "ok: updated line %d in %s\n", line, shardLabel(shard, global))
+	fmt.Fprintf(os.Stderr, "ok: updated line %d in %s\n", line, shardLabel(dir, shard))
 }
 
 func cmdDelete(args []string) {
 	shard, _, line, _, global := parseFlags("delete", args, true, false, true, false)
 
-	store := getStore(global)
+	store, dir := getStore(global)
 	if err := store.Delete(shard, line); err != nil {
 		fatalf("delete: %v", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "ok: deleted line %d from %s\n", line, shardLabel(shard, global))
+	fmt.Fprintf(os.Stderr, "ok: deleted line %d from %s\n", line, shardLabel(dir, shard))
 }
 
 func cmdClear(args []string) {
 	shard, _, _, _, global := parseFlags("clear", args, true, false, false, false)
 
-	store := getStore(global)
+	store, dir := getStore(global)
 	if err := store.Clear(shard); err != nil {
 		fatalf("clear: %v", err)
 	}
 
-	fmt.Fprintf(os.Stderr, "ok: cleared %s\n", shardLabel(shard, global))
+	fmt.Fprintf(os.Stderr, "ok: cleared %s\n", shardLabel(dir, shard))
 }
 
 var agents = map[string]struct {
@@ -294,31 +323,31 @@ func rejectExtraArgs(cmd string, fs *flag.FlagSet) {
 }
 
 // shardLabel is the shard file path as shown in confirmation messages.
-func shardLabel(shard string, global bool) string {
-	if global {
-		return "~/.ctxlog/" + shard + ".jsonl"
-	}
-	return ".ctxlog/" + shard + ".jsonl"
+func shardLabel(dir, shard string) string {
+	return dir + "/" + shard + ".jsonl"
 }
 
-func getStore(global bool) *memory.Store {
-	var base string
-	if global {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			fatalf("home: %v", err)
-		}
-		base = home
-	} else {
-		cwd, err := os.Getwd()
-		if err != nil {
-			fatalf("getwd: %v", err)
-		}
-		base = cwd
-	}
+// getStore also returns the store directory as shown in messages.
+func getStore(global bool) (*memory.Store, string) {
 	// No Init here: Append creates the directory on first write, so read-only
 	// commands do not leave an empty .ctxlog/ behind.
-	return memory.NewStore(base)
+	home, homeErr := os.UserHomeDir()
+	if global {
+		if homeErr != nil {
+			fatalf("home: %v", homeErr)
+		}
+		return memory.NewStore(home), "~/.ctxlog"
+	}
+
+	cwd, err := os.Getwd()
+	if err != nil {
+		fatalf("getwd: %v", err)
+	}
+	base := journalBase(cwd, home)
+	if sameDir(base, cwd) {
+		return memory.NewStore(base), ".ctxlog"
+	}
+	return memory.NewStore(base), filepath.Join(base, ".ctxlog")
 }
 
 func fatalf(format string, args ...any) {

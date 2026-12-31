@@ -5,11 +5,14 @@ package memory
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -179,6 +182,36 @@ func (s *Store) Search(shard, term string) ([]Match, error) {
 		}
 	}
 	return matches, nil
+}
+
+type ShardInfo struct {
+	Shard   string `json:"shard"`
+	Updated int64  `json:"updated"`
+}
+
+// List returns all shards, most recently updated first.
+func (s *Store) List() ([]ShardInfo, error) {
+	var shards []ShardInfo
+	// Unlike filepath.WalkDir, DirFS follows a symlinked .ctxlog.
+	err := fs.WalkDir(os.DirFS(s.basePath), ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".jsonl" {
+			return err
+		}
+		fi, err := d.Info()
+		if os.IsNotExist(err) {
+			return nil // cleared while listing
+		}
+		if err != nil {
+			return err
+		}
+		shards = append(shards, ShardInfo{strings.TrimSuffix(path, ".jsonl"), fi.ModTime().Unix()})
+		return nil
+	})
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("list shards: %w", err)
+	}
+	slices.SortStableFunc(shards, func(a, b ShardInfo) int { return cmp.Compare(b.Updated, a.Updated) })
+	return shards, nil
 }
 
 // Delete removes the entry at the given 1-based line index from the shard.

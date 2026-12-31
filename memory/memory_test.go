@@ -3,8 +3,10 @@ package memory
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testStore(t *testing.T) *Store {
@@ -270,5 +272,32 @@ func TestAppendAfterUnterminatedLine(t *testing.T) {
 	}
 	if len(entries) != 2 || entries[0].Msg != "one" || entries[1].Msg != "two" {
 		t.Fatalf("got %+v, want entries one and two", entries)
+	}
+}
+
+func TestList(t *testing.T) {
+	s := NewStore(t.TempDir())
+	if got, err := s.List(); err != nil || len(got) != 0 {
+		t.Fatalf("missing dir: got %v, %v, want empty", got, err)
+	}
+
+	if err := os.Symlink(t.TempDir(), s.basePath); err != nil {
+		t.Fatal(err)
+	}
+	want := []ShardInfo{{"tasks/auth", 300}, {"mid", 200}, {"old", 100}}
+	for _, info := range want {
+		s.Append(info.Shard, Entry{Msg: "x"})
+		ts := time.Unix(info.Updated, 0)
+		if err := os.Chtimes(filepath.Join(s.basePath, info.Shard+".jsonl"), ts, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := s.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
