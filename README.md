@@ -95,8 +95,8 @@ ctxlog list
 One JSON object per shard, most recently updated first:
 
 ```
-{"shard":"tasks/task_123","entries":12,"last_ts":1773685005}
-{"shard":"auth","entries":41,"last_ts":1773601200}
+{"shard":"tasks/task_123","updated":1773685005}
+{"shard":"auth","updated":1773601200}
 ```
 
 ### Update an entry
@@ -169,7 +169,7 @@ Without `-global`, ctxlog picks the first match:
 2. `.ctxlog/` at the root of the repository's main worktree, so agents in linked worktrees share one journal.
 3. `<cwd>/.ctxlog/` outside a git repository, or if the repository root is your home directory.
 
-A bare repository has no main worktree, so each of its worktrees keeps its own journal.
+A bare repository has no main worktree, so each of its worktrees keeps its own journal. The same happens if you commit `.ctxlog/`: every worktree checks out its own copy, and the nearest one wins. To share one journal, add `.ctxlog/` to `.gitignore`.
 
 ## File structure on disk
 
@@ -203,7 +203,7 @@ Safe for concurrent use across multiple processes:
 For a single agent in a single session, a notes file works fine. ctxlog earns its place when sessions multiply:
 
 - **Concurrent writes are safe.** Agents often edit a notes file by reading it and writing the whole file back, so two agents doing that at once can silently drop each other's notes. A short `echo >>` avoids this, but only if every agent sticks to it. `ctxlog append` only ever adds an entry, under a lock, so a fan-out of subagents can share one journal.
-- **Every agent finds the same journal.** Subdirectories and git worktrees resolve to one `.ctxlog/`, while a notes file in the checkout gets a separate copy in each worktree.
+- **Every agent finds the same journal.** Subdirectories and git worktrees resolve to one `.ctxlog/` (unless you commit it), while a notes file in the checkout gets a separate copy in each worktree.
 - **Entries are addressable.** `read` and `search` print real line numbers that `update`/`delete` accept, so stale entries get cleaned up instead of accumulating.
 - **One contract for every agent.** A skill can rely on the same commands and entry format in every project, instead of guessing the layout of someone else's notes file.
 

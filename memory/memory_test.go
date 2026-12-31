@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testStore(t *testing.T) *Store {
@@ -280,19 +281,23 @@ func TestList(t *testing.T) {
 		t.Fatalf("missing dir: got %v, %v, want empty", got, err)
 	}
 
-	s.Append("old", Entry{Ts: 100, Msg: "a"})
-	s.Append("tasks/auth", Entry{Ts: 300, Msg: "newest entry is not the last"})
-	s.Append("tasks/auth", Entry{Ts: 50, Msg: "b"})
-	s.Append("mid", Entry{Ts: 200, Msg: "c"})
-	if err := os.WriteFile(filepath.Join(s.basePath, "notes.txt"), []byte("x"), 0o644); err != nil {
+	// A symlinked .ctxlog must be listed too.
+	if err := os.Symlink(t.TempDir(), s.basePath); err != nil {
 		t.Fatal(err)
+	}
+	want := []ShardInfo{{"tasks/auth", 300}, {"mid", 200}, {"old", 100}}
+	for _, info := range want {
+		s.Append(info.Shard, Entry{Msg: "x"})
+		ts := time.Unix(info.Updated, 0)
+		if err := os.Chtimes(filepath.Join(s.basePath, info.Shard+".jsonl"), ts, ts); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	got, err := s.List()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []ShardInfo{{"tasks/auth", 2, 300}, {"mid", 1, 200}, {"old", 1, 100}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

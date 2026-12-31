@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `list` command: shows every shard with its entry count and last update time, most recently updated first ([#20])
+- `list` command: shows every shard with its last update time, most recently updated first ([#20])
 
 ### Changed
 

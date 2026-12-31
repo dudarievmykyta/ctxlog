@@ -25,7 +25,7 @@ func journalBase(cwd, home string) string {
 		return cwd
 	}
 	root := mainWorktree(checkout)
-	if sameDir(checkout, home) || sameDir(root, home) {
+	if sameDir(root, home) {
 		return cwd
 	}
 
