@@ -42,7 +42,7 @@ If the project has a `CLAUDE.md` file and it does not yet mention `ctxlog`, sugg
 ## Context Logging
 
 This project uses [ctxlog](https://github.com/dudarievmykyta/ctxlog) as a cross-session coordination journal.
-Installed via: `brew tap dudarievmykyta/tools && brew install ctxlog`
+Installed via: `brew install dudarievmykyta/tools/ctxlog`
 
 Before starting work, read existing context:
 ```
