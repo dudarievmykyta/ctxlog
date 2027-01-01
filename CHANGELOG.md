@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The install command in the Claude skill uses the full formula name; the old one fails in current Homebrew with "Refusing to load formula from untrusted tap" ([#22])
+
 ## [0.5.0] - 2027-01-01
 
 ### Added
@@ -152,3 +156,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#17]: https://github.com/dudarievmykyta/ctxlog/pull/17
 [#18]: https://github.com/dudarievmykyta/ctxlog/pull/18
 [#20]: https://github.com/dudarievmykyta/ctxlog/pull/20
+[#22]: https://github.com/dudarievmykyta/ctxlog/pull/22
